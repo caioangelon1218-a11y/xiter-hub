@@ -1,826 +1,153 @@
---==============================================================
--- GODFRUIT HUB v1.1 | Blox Fruits | Client-Side
--- Funções 100% reais no cliente. Sem CommF_. Sem botões falsos.
---==============================================================
+-- ============================================================
+-- Núcleo do Auto Farm Level (esqueleto de referência)
+-- Depende de CommF_ do servidor, não garante funcionamento permanente
+-- ============================================================
 
-print("[GODFRUIT HUB] Script iniciou")
+local CommF = game:GetService("ReplicatedStorage").Remotes:FindFirstChild("CommF_")
+local Quests = game:GetService("ReplicatedStorage"):FindFirstChild("Quests")
+local GuideData = game:GetService("ReplicatedStorage"):FindFirstChild("GuideData")
 
-local ok, err = pcall(function()
+-- Estado
+local FarmLevel = {
+    Enabled = false,
+    CurrentQuest = nil,
+    CurrentMob = nil,
+}
 
-    local Players = game:GetService("Players")
-    local UserInputService = game:GetService("UserInputService")
-    local TweenService = game:GetService("TweenService")
-    local RunService = game:GetService("RunService")
-    local VirtualInputManager = game:GetService("VirtualInputManager")
-    local VirtualUser = game:GetService("VirtualUser")
+-- 1. Obter nível do jogador
+local function getLevel()
+    local ok, lvl = pcall(function()
+        return game.Players.LocalPlayer.Data.Level.Value
+    end)
+    return ok and lvl or 1
+end
 
-    local LP = Players.LocalPlayer
-    if not LP then error("LocalPlayer nil - execute como LocalScript no cliente") end
-    local PlayerGui = LP:WaitForChild("PlayerGui", 10)
-    if not PlayerGui then error("PlayerGui não encontrado") end
+-- 2. Selecionar missão baseada no nível
+local function selectQuest(level)
+    if not Quests then return nil end
+    local sea = level < 700 and 1 or (level < 1500 and 2 or 3)
+    local bestQuest, bestReq = nil, 0
 
-    -- Remover GUI antiga
-    local old = PlayerGui:FindFirstChild("GodFruitHub")
-    if old then old:Destroy() end
-
-    -- Paleta
-    local C = {
-        bg      = Color3.fromRGB(3, 5, 16),
-        sidebar = Color3.fromRGB(4, 8, 24),
-        card    = Color3.fromRGB(7, 12, 36),
-        accent  = Color3.fromRGB(24, 78, 255),
-        glow    = Color3.fromRGB(80, 150, 255),
-        cyan    = Color3.fromRGB(110, 215, 255),
-        text    = Color3.fromRGB(226, 238, 255),
-        sub     = Color3.fromRGB(140, 160, 190),
-        off     = Color3.fromRGB(60, 70, 90),
-        danger  = Color3.fromRGB(255, 60, 90),
-        ok      = Color3.fromRGB(60, 220, 140),
-    }
-
-    -- Estado
-    local State = {
-        walkSpeed = 16,
-        jumpPower = 50,
-        infiniteJump = false,
-        fly = false,
-        flySpeed = 60,
-        noclip = false,
-        esp = false,
-        espDist = 800,
-        espList = {},
-        autoClick = false,
-        antiAfk = false,
-    }
-
-    -- Helpers
-    local function new(class, props, parent)
-        local o = Instance.new(class)
-        for k, v in pairs(props or {}) do o[k] = v end
-        if parent then o.Parent = parent end
-        return o
-    end
-
-    local function corner(p, r)
-        new("UICorner", {CornerRadius = UDim.new(0, r or 8)}, p)
-    end
-
-    local function stroke(p, color, thickness)
-        return new("UIStroke", {
-            Color = color or C.accent,
-            Thickness = thickness or 1,
-            ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
-        }, p)
-    end
-
-    local function getHum()
-        local ch = LP.Character
-        if not ch then return nil end
-        return ch:FindFirstChildOfClass("Humanoid")
-    end
-
-    local function getHRP()
-        local ch = LP.Character
-        if not ch then return nil end
-        return ch:FindFirstChild("HumanoidRootPart")
-    end
-
-    -- Aguardar personagem
-    if not LP.Character then
-        print("[GODFRUIT HUB] Aguardando personagem...")
-        LP.CharacterAdded:Wait()
-    end
-    print("[GODFRUIT HUB] Personagem carregado:", LP.Character.Name)
-
-    --======================= GUI =======================
-    local gui = new("ScreenGui", {
-        Name = "GodFruitHub",
-        ResetOnSpawn = false,
-        ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
-        IgnoreGuiInset = true,
-    }, PlayerGui)
-
-    local W, H = 640, 420
-    local main = new("Frame", {
-        Name = "Main",
-        Size = UDim2.new(0, W, 0, H),
-        Position = UDim2.new(0.5, -W/2, 0.5, -H/2),
-        BackgroundColor3 = C.bg,
-        BorderSizePixel = 0,
-        ClipsDescendants = true,
-    }, gui)
-    corner(main, 14)
-    stroke(main, C.accent, 1.5)
-
-    -- Top bar
-    local topbar = new("Frame", {
-        Name = "TopBar",
-        Size = UDim2.new(1, 0, 0, 44),
-        BackgroundColor3 = C.sidebar,
-        BorderSizePixel = 0,
-    }, main)
-    corner(topbar, 14)
-    new("Frame", {
-        Size = UDim2.new(1, 0, 0, 20),
-        Position = UDim2.new(0, 0, 1, -20),
-        BackgroundColor3 = C.sidebar,
-        BorderSizePixel = 0,
-    }, topbar)
-
-    -- Logo
-    local logo = new("TextLabel", {
-        Size = UDim2.new(0, 240, 1, 0),
-        Position = UDim2.new(0, 14, 0, 0),
-        BackgroundTransparency = 1,
-        Text = "GODFRUIT HUB",
-        Font = Enum.Font.GothamBlack,
-        TextSize = 18,
-        TextColor3 = C.cyan,
-        TextXAlignment = Enum.TextXAlignment.Left,
-    }, topbar)
-    new("UIStroke", {
-        Color = C.accent,
-        Thickness = 1,
-        Transparency = 0.3,
-    }, logo)
-
-    -- Botão minimizar
-    local minBtn = new("TextButton", {
-        Size = UDim2.new(0, 28, 0, 28),
-        Position = UDim2.new(1, -70, 0.5, -14),
-        BackgroundColor3 = C.card,
-        Text = "—",
-        Font = Enum.Font.GothamBold,
-        TextSize = 16,
-        TextColor3 = C.text,
-        BorderSizePixel = 0,
-        AutoButtonColor = false,
-    }, topbar)
-    corner(minBtn, 6)
-    stroke(minBtn, C.accent, 1)
-
-    -- Botão fechar
-    local closeBtn = new("TextButton", {
-        Size = UDim2.new(0, 28, 0, 28),
-        Position = UDim2.new(1, -36, 0.5, -14),
-        BackgroundColor3 = C.card,
-        Text = "×",
-        Font = Enum.Font.GothamBold,
-        TextSize = 18,
-        TextColor3 = C.danger,
-        BorderSizePixel = 0,
-        AutoButtonColor = false,
-    }, topbar)
-    corner(closeBtn, 6)
-    stroke(closeBtn, C.danger, 1)
-
-    -- Body
-    local body = new("Frame", {
-        Name = "Body",
-        Size = UDim2.new(1, 0, 1, -44),
-        Position = UDim2.new(0, 0, 0, 44),
-        BackgroundTransparency = 1,
-        BorderSizePixel = 0,
-    }, main)
-
-    -- Sidebar
-    local sidebar = new("Frame", {
-        Name = "Sidebar",
-        Size = UDim2.new(0, 130, 1, 0),
-        BackgroundColor3 = C.sidebar,
-        BorderSizePixel = 0,
-    }, body)
-
-    new("UIListLayout", {
-        Padding = UDim.new(0, 6),
-        SortOrder = Enum.SortOrder.LayoutOrder,
-        HorizontalAlignment = Enum.HorizontalAlignment.Center,
-    }, sidebar)
-    new("UIPadding", {
-        PaddingTop = UDim.new(0, 12),
-        PaddingLeft = UDim.new(0, 8),
-        PaddingRight = UDim.new(0, 8),
-    }, sidebar)
-
-    -- Content
-    local content = new("Frame", {
-        Name = "Content",
-        Size = UDim2.new(1, -130, 1, 0),
-        Position = UDim2.new(0, 130, 0, 0),
-        BackgroundTransparency = 1,
-        BorderSizePixel = 0,
-    }, body)
-
-    local pages = {}
-    local currentPage = nil
-
-    local function showPage(name)
-        for n, p in pairs(pages) do p.Visible = (n == name) end
-        currentPage = name
-    end
-
-    local function makePage(name)
-        local p = new("ScrollingFrame", {
-            Name = name,
-            Size = UDim2.new(1, 0, 1, 0),
-            BackgroundTransparency = 1,
-            BorderSizePixel = 0,
-            ScrollBarThickness = 4,
-            ScrollBarImageColor3 = C.accent,
-            CanvasSize = UDim2.new(0, 0, 0, 0),
-            AutomaticCanvasSize = Enum.AutomaticSize.Y,
-        }, content)
-        new("UIListLayout", {
-            Padding = UDim.new(0, 10),
-            SortOrder = Enum.SortOrder.LayoutOrder,
-        }, p)
-        new("UIPadding", {
-            PaddingTop = UDim.new(0, 14),
-            PaddingBottom = UDim.new(0, 14),
-            PaddingLeft = UDim.new(0, 14),
-            PaddingRight = UDim.new(0, 14),
-        }, p)
-        pages[name] = p
-        return p
-    end
-
-    -- Componentes
-    local function makeSection(parent, title)
-        local s = new("Frame", {
-            Size = UDim2.new(1, 0, 0, 30),
-            BackgroundTransparency = 1,
-        }, parent)
-        new("TextLabel", {
-            Size = UDim2.new(1, 0, 1, 0),
-            BackgroundTransparency = 1,
-            Text = title,
-            Font = Enum.Font.GothamBlack,
-            TextSize = 13,
-            TextColor3 = C.cyan,
-            TextXAlignment = Enum.TextXAlignment.Left,
-        }, s)
-        return s
-    end
-
-    local function makeRow(parent)
-        local r = new("Frame", {
-            Size = UDim2.new(1, 0, 0, 40),
-            BackgroundColor3 = C.card,
-            BorderSizePixel = 0,
-        }, parent)
-        corner(r, 8)
-        stroke(r, Color3.fromRGB(20, 40, 90), 1)
-        return r
-    end
-
-    local function makeToggle(parent, label, default, callback)
-        local row = makeRow(parent)
-        new("TextLabel", {
-            Size = UDim2.new(1, -80, 1, 0),
-            Position = UDim2.new(0, 12, 0, 0),
-            BackgroundTransparency = 1,
-            Text = label,
-            Font = Enum.Font.Gotham,
-            TextSize = 14,
-            TextColor3 = C.text,
-            TextXAlignment = Enum.TextXAlignment.Left,
-        }, row)
-
-        local sw = new("Frame", {
-            Size = UDim2.new(0, 46, 0, 24),
-            Position = UDim2.new(1, -58, 0.5, -12),
-            BackgroundColor3 = default and C.accent or C.off,
-            BorderSizePixel = 0,
-        }, row)
-        corner(sw, 12)
-        stroke(sw, C.accent, 1)
-
-        local knob = new("Frame", {
-            Size = UDim2.new(0, 18, 0, 18),
-            Position = UDim2.new(0, default and 25 or 3, 0.5, -9),
-            BackgroundColor3 = C.text,
-            BorderSizePixel = 0,
-        }, sw)
-        corner(knob, 9)
-
-        local on = default
-        local function set(v)
-            on = v
-            TweenService:Create(sw, TweenInfo.new(0.15), {
-                BackgroundColor3 = on and C.accent or C.off,
-            }):Play()
-            TweenService:Create(knob, TweenInfo.new(0.15), {
-                Position = UDim2.new(0, on and 25 or 3, 0.5, -9),
-            }):Play()
-            if callback then
-                local ok2, e2 = pcall(callback, on)
-                if not ok2 then warn("[GFH] toggle erro:", e2) end
+    for _, q in pairs(Quests:GetChildren()) do
+        local ok, req = pcall(function() return q.LevelReq.Value end)
+        if ok and req and req <= level and req > bestReq then
+            -- Ignorar missões de Boss/Especiais
+            local name = q.Name
+            if not name:find("Bartilo") and not name:find("Citizen") and not name:find("Impel") then
+                bestQuest = q
+                bestReq = req
             end
         end
-
-        local btn = new("TextButton", {
-            Size = UDim2.new(1, 0, 1, 0),
-            BackgroundTransparency = 1,
-            Text = "",
-        }, row)
-        btn.MouseButton1Click:Connect(function() set(not on) end)
-        return row, set
     end
+    return bestQuest
+end
 
-    local function makeSlider(parent, label, min, max, default, callback)
-        local row = new("Frame", {
-            Size = UDim2.new(1, 0, 0, 56),
-            BackgroundColor3 = C.card,
-            BorderSizePixel = 0,
-        }, parent)
-        corner(row, 8)
-        stroke(row, Color3.fromRGB(20, 40, 90), 1)
+-- 3. Teleportar para NPC (usando Tween para reduzir detecção)
+local function tweenTo(cframe, speed)
+    local hrp = game.Players.LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+    if not hrp then return end
+    local dist = (hrp.Position - cframe.Position).Magnitude
+    local tween = game:GetService("TweenService"):Create(
+        hrp,
+        TweenInfo.new(dist / (speed or 200), Enum.EasingStyle.Linear),
+        {CFrame = cframe}
+    )
+    tween:Play()
+    tween.Completed:Wait()
+end
 
-        new("TextLabel", {
-            Size = UDim2.new(1, -60, 0, 20),
-            Position = UDim2.new(0, 12, 0, 6),
-            BackgroundTransparency = 1,
-            Text = label,
-            Font = Enum.Font.Gotham,
-            TextSize = 14,
-            TextColor3 = C.text,
-            TextXAlignment = Enum.TextXAlignment.Left,
-        }, row)
-
-        local val = new("TextLabel", {
-            Size = UDim2.new(0, 50, 0, 20),
-            Position = UDim2.new(1, -60, 0, 6),
-            BackgroundTransparency = 1,
-            Text = tostring(default),
-            Font = Enum.Font.GothamBold,
-            TextSize = 14,
-            TextColor3 = C.cyan,
-            TextXAlignment = Enum.TextXAlignment.Right,
-        }, row)
-
-        local track = new("Frame", {
-            Size = UDim2.new(1, -24, 0, 8),
-            Position = UDim2.new(0, 12, 0, 34),
-            BackgroundColor3 = C.off,
-            BorderSizePixel = 0,
-        }, row)
-        corner(track, 4)
-
-        local fill = new("Frame", {
-            Size = UDim2.new((default - min) / (max - min), 0, 1, 0),
-            BackgroundColor3 = C.accent,
-            BorderSizePixel = 0,
-        }, track)
-        corner(fill, 4)
-
-        local knob = new("Frame", {
-            Size = UDim2.new(0, 14, 0, 14),
-            Position = UDim2.new((default - min) / (max - min), -7, 0.5, -7),
-            BackgroundColor3 = C.cyan,
-            BorderSizePixel = 0,
-        }, track)
-        corner(knob, 7)
-
-        local dragging = false
-
-        local function set(v)
-            v = math.clamp(v, min, max)
-            local a = (v - min) / (max - min)
-            fill.Size = UDim2.new(a, 0, 1, 0)
-            knob.Position = UDim2.new(a, -7, 0.5, -7)
-            val.Text = tostring(math.floor(v))
-            if callback then
-                local ok2, e2 = pcall(callback, v)
-                if not ok2 then warn("[GFH] slider erro:", e2) end
-            end
-        end
-
-        track.InputBegan:Connect(function(i)
-            if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
-                dragging = true
-            end
-        end)
-        UserInputService.InputEnded:Connect(function(i)
-            if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
-                dragging = false
-            end
-        end)
-        UserInputService.InputChanged:Connect(function(i)
-            if dragging and (i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch) then
-                local rel = (i.Position.X - track.AbsolutePosition.X) / track.AbsoluteSize.X
-                set(min + (max - min) * rel)
-            end
-        end)
-
-        return row, set
-    end
-
-    local function makeButton(parent, label, callback, color)
-        local b = new("TextButton", {
-            Size = UDim2.new(1, 0, 0, 38),
-            BackgroundColor3 = C.card,
-            Text = label,
-            Font = Enum.Font.GothamBold,
-            TextSize = 14,
-            TextColor3 = C.text,
-            BorderSizePixel = 0,
-            AutoButtonColor = false,
-        }, parent)
-        corner(b, 8)
-        stroke(b, color or C.accent, 1)
-
-        local function tc(target, dur)
-            TweenService:Create(b, TweenInfo.new(dur or 0.15), {BackgroundColor3 = target}):Play()
-        end
-
-        b.MouseEnter:Connect(function() tc(Color3.fromRGB(20, 40, 100)) end)
-        b.MouseLeave:Connect(function() tc(C.card) end)
-        b.MouseButton1Click:Connect(function()
-            tc(C.accent, 0.08)
-            task.delay(0.1, function() tc(C.card, 0.2) end)
-            if callback then
-                local ok2, e2 = pcall(callback)
-                if not ok2 then warn("[GFH] button erro:", e2) end
-            end
-        end)
-
-        return b
-    end
-
-    -- Sidebar buttons
-    local function sidebarBtn(name)
-        local b = new("TextButton", {
-            Size = UDim2.new(1, 0, 0, 36),
-            BackgroundColor3 = C.card,
-            Text = name,
-            Font = Enum.Font.GothamBold,
-            TextSize = 13,
-            TextColor3 = C.text,
-            BorderSizePixel = 0,
-            AutoButtonColor = false,
-        }, sidebar)
-        corner(b, 8)
-        stroke(b, Color3.fromRGB(20, 40, 90), 1)
-
-        b.MouseEnter:Connect(function()
-            TweenService:Create(b, TweenInfo.new(0.15), {BackgroundColor3 = Color3.fromRGB(20, 40, 100)}):Play()
-        end)
-        b.MouseLeave:Connect(function()
-            if currentPage ~= name then
-                TweenService:Create(b, TweenInfo.new(0.15), {BackgroundColor3 = C.card}):Play()
-            end
-        end)
-        b.MouseButton1Click:Connect(function()
-            showPage(name)
-            for _, ch in pairs(sidebar:GetChildren()) do
-                if ch:IsA("TextButton") then
-                    TweenService:Create(ch, TweenInfo.new(0.15), {
-                        BackgroundColor3 = (ch.Text == name) and C.accent or C.card,
-                    }):Play()
-                end
-            end
-        end)
-        return b
-    end
-
-    local pageNames = {"PLAYER", "FARM", "TELEPORT", "COMBAT", "SETTINGS"}
-    for _, n in ipairs(pageNames) do sidebarBtn(n) end
-    for _, n in ipairs(pageNames) do makePage(n) end
-
-    -- Drag
-    local dragging, dragStart, startPos = false, nil, nil
-    topbar.InputBegan:Connect(function(i)
-        if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
-            dragging = true
-            dragStart = i.Position
-            startPos = main.Position
-            i.Changed:Connect(function()
-                if i.UserInputState == Enum.UserInputState.End then dragging = false end
-            end)
-        end
-    end)
-    UserInputService.InputChanged:Connect(function(i)
-        if dragging and (i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch) then
-            local d = i.Position - dragStart
-            main.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
-        end
-    end)
-
-    -- Minimize / close
-    local minimized = false
-    minBtn.MouseButton1Click:Connect(function()
-        minimized = not minimized
-        body.Visible = not minimized
-        main.Size = minimized and UDim2.new(0, W, 0, 44) or UDim2.new(0, W, 0, H)
-        minBtn.Text = minimized and "+" or "—"
-    end)
-    closeBtn.MouseButton1Click:Connect(function()
-        gui:Destroy()
-        print("[GODFRUIT HUB] Fechado")
-    end)
-
-    --======================= PLAYER =======================
-    local pPlayer = pages["PLAYER"]
-    makeSection(pPlayer, "MOVIMENTO")
-
-    makeSlider(pPlayer, "WalkSpeed", 16, 250, 16, function(v)
-        State.walkSpeed = v
-        local h = getHum()
-        if h then h.WalkSpeed = v end
-    end)
-
-    makeSlider(pPlayer, "JumpPower", 50, 500, 50, function(v)
-        State.jumpPower = v
-        local h = getHum()
-        if h then
-            h.UseJumpPower = true
-            h.JumpPower = v
-        end
-    end)
-
-    makeToggle(pPlayer, "Infinite Jump", false, function(on)
-        State.infiniteJump = on
-    end)
-
-    makeToggle(pPlayer, "Fly", false, function(on)
-        State.fly = on
-        local ch = LP.Character
-        if not ch then return end
-        local hrp = ch:FindFirstChild("HumanoidRootPart")
-        if not hrp then return end
-
-        if on then
-            local bv = new("BodyVelocity", {
-                Name = "GFH_Fly",
-                Velocity = Vector3.zero,
-                MaxForce = Vector3.new(1e5, 1e5, 1e5),
-                P = 1e4,
-            }, hrp)
-            new("BodyGyro", {
-                Name = "GFH_Gyro",
-                D = 100,
-                P = 10000,
-                MaxTorque = Vector3.new(1e5, 1e5, 1e5),
-                CFrame = hrp.CFrame,
-            }, hrp)
-
-            task.spawn(function()
-                while State.fly and bv.Parent do
-                    local cam = workspace.CurrentCamera
-                    if cam then
-                        local fwd = cam.CFrame.LookVector
-                        local right = cam.CFrame.RightVector
-                        local move = Vector3.zero
-                        if UserInputService:IsKeyDown(Enum.KeyCode.W) then move = move + fwd end
-                        if UserInputService:IsKeyDown(Enum.KeyCode.S) then move = move - fwd end
-                        if UserInputService:IsKeyDown(Enum.KeyCode.D) then move = move + right end
-                        if UserInputService:IsKeyDown(Enum.KeyCode.A) then move = move - right end
-                        if UserInputService:IsKeyDown(Enum.KeyCode.Space) then move = move + Vector3.new(0, 1, 0) end
-                        if UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then move = move - Vector3.new(0, 1, 0) end
-                        bv.Velocity = move.Magnitude > 0 and move.Unit * State.flySpeed or Vector3.zero
-                        local bg = hrp:FindFirstChild("GFH_Gyro")
-                        if bg then
-                            bg.CFrame = CFrame.new(hrp.Position, hrp.Position + Vector3.new(fwd.X, 0, fwd.Z))
-                        end
-                    end
-                    RunService.RenderStepped:Wait()
-                end
-            end)
-        else
-            local hrp2 = getHRP()
-            if hrp2 then
-                local bv = hrp2:FindFirstChild("GFH_Fly"); if bv then bv:Destroy() end
-                local bg = hrp2:FindFirstChild("GFH_Gyro"); if bg then bg:Destroy() end
-            end
-        end
-    end)
-
-    makeSlider(pPlayer, "Fly Speed", 20, 300, 60, function(v) State.flySpeed = v end)
-
-    makeToggle(pPlayer, "Noclip", false, function(on)
-        State.noclip = on
-    end)
-
-    makeButton(pPlayer, "Aplicar Agora (WalkSpeed + JumpPower)", function()
-        local h = getHum()
-        if h then
-            h.WalkSpeed = State.walkSpeed
-            h.UseJumpPower = true
-            h.JumpPower = State.jumpPower
-            print("[GODFRUIT HUB] Aplicado:", State.walkSpeed, State.jumpPower)
-        end
-    end, C.ok)
-
-    --======================= FARM =======================
-    local pFarm = pages["FARM"]
-    local warn = new("TextLabel", {
-        Size = UDim2.new(1, 0, 0, 60),
-        BackgroundColor3 = C.card,
-        Text = "⚠ Auto Farm/Auto Quest exigem CommF_ do servidor.\nNão incluídos. Abaixo: ferramentas reais do cliente.",
-        Font = Enum.Font.Gotham,
-        TextSize = 12,
-        TextColor3 = C.sub,
-        TextWrapped = true,
-        BorderSizePixel = 0,
-    }, pFarm)
-    corner(warn, 8)
-    stroke(warn, C.accent, 1)
-
-    makeSection(pFarm, "UTILIDADES REAIS")
-
-    makeToggle(pFarm, "ESP Inimigos", false, function(on)
-        State.esp = on
-        if not on then
-            for _, g in pairs(State.espList) do
-                if g and g.Parent then g:Destroy() end
-            end
-            State.espList = {}
-        end
-    end)
-
-    makeSlider(pFarm, "ESP Distância", 100, 2000, 800, function(v) State.espDist = v end)
-
-    --======================= TELEPORT =======================
-    local pTp = pages["TELEPORT"]
-    makeSection(pTp, "ILHAS (Sea 3)")
-
-    local islands = {
-        {"Great Tree",          Vector3.new(2681, 1682, -7190)},
-        {"Port Town",           Vector3.new(-290, 6, 5343)},
-        {"Hydra Island",        Vector3.new(5228, 604, 345)},
-        {"Floating Turtle",     Vector3.new(-13274, 531, -7579)},
-        {"Castle on the Sea",   Vector3.new(-5082, 315, -3124)},
-        {"Haunted Castle",      Vector3.new(-9513, 154, -7455)},
-        {"Sea of Treats",       Vector3.new(-1906, 50, -11017)},
-    }
-    for _, isl in ipairs(islands) do
-        makeButton(pTp, isl[1], function()
-            local hrp = getHRP()
-            if hrp then
-                hrp.CFrame = CFrame.new(isl[2])
-                print("[GODFRUIT HUB] Teleportado para", isl[1])
-            end
-        end)
-    end
-
-    --======================= COMBAT =======================
-    local pCombat = pages["COMBAT"]
-    makeSection(pCombat, "COMBATE (cliente)")
-
-    makeToggle(pCombat, "Auto Clicker", false, function(on)
-        State.autoClick = on
-        if on then
-            task.spawn(function()
-                while State.autoClick and gui.Parent do
-                    pcall(function()
-                        VirtualInputManager:SendMouseButtonEvent(0, 0, 0, true, game, 1)
-                    end)
-                    task.wait(0.05)
-                end
-            end)
-        end
-    end)
-
-    makeToggle(pCombat, "Anti AFK", false, function(on)
-        State.antiAfk = on
-        if on then
-            task.spawn(function()
-                while State.antiAfk and gui.Parent do
-                    pcall(function()
-                        if VirtualUser then VirtualUser:CaptureController() end
-                    end)
-                    task.wait(30)
-                end
-            end)
-        end
-    end)
-
-    --======================= SETTINGS =======================
-    local pSet = pages["SETTINGS"]
-    makeSection(pSet, "INTERFACE")
-
-    makeButton(pSet, "Redefinir Posição da Janela", function()
-        main.Position = UDim2.new(0.5, -W/2, 0.5, -H/2)
-    end)
-
-    makeButton(pSet, "Fechar Hub", function() gui:Destroy() end, C.danger)
-
-    makeSection(pSet, "INFORMAÇÕES")
-    local info = new("TextLabel", {
-        Size = UDim2.new(1, 0, 0, 80),
-        BackgroundColor3 = C.card,
-        Text = "GODFRUIT HUB v1.1\nCliente apenas • Sem CommF_\nArraste pela barra superior",
-        Font = Enum.Font.Gotham,
-        TextSize = 12,
-        TextColor3 = C.sub,
-        TextWrapped = true,
-        BorderSizePixel = 0,
-    }, pSet)
-    corner(info, 8)
-    stroke(info, C.accent, 1)
-
-    showPage("PLAYER")
-
-    --======================= LOOPS =======================
-    -- WalkSpeed/JumpPower contínuo
-    task.spawn(function()
-        while gui.Parent do
-            local h = getHum()
-            if h then
-                if State.walkSpeed and h.WalkSpeed ~= State.walkSpeed then
-                    h.WalkSpeed = State.walkSpeed
-                end
-                if State.jumpPower then
-                    h.UseJumpPower = true
-                    if h.JumpPower ~= State.jumpPower then
-                        h.JumpPower = State.jumpPower
-                    end
-                end
-            end
-            task.wait(0.25)
-        end
-    end)
-
-    -- Infinite Jump
-    UserInputService.JumpRequest:Connect(function()
-        if State.infiniteJump then
-            local h = getHum()
-            if h then h:ChangeState(Enum.HumanoidStateType.Jumping) end
-        end
-    end)
-
-    -- Noclip
-    RunService.Stepped:Connect(function()
-        if State.noclip then
-            local ch = LP.Character
-            if ch then
-                for _, p in pairs(ch:GetDescendants()) do
-                    if p:IsA("BasePart") then p.CanCollide = false end
-                end
-            end
-        end
-    end)
-
-    -- ESP
-    task.spawn(function()
-        while gui.Parent do
-            if State.esp then
-                local hrp = getHRP()
-                if hrp then
-                    local seen = {}
-                    for _, obj in pairs(workspace:GetDescendants()) do
-                        if obj:IsA("Model") then
-                            local hum = obj:FindFirstChildOfClass("Humanoid")
-                            local head = obj:FindFirstChild("Head") or obj:FindFirstChild("HumanoidRootPart")
-                            if hum and head and obj ~= LP.Character and hum.Health > 0 then
-                                if (head.Position - hrp.Position).Magnitude <= State.espDist then
-                                    seen[obj] = true
-                                    if not State.espList[obj] then
-                                        local bg = new("BillboardGui", {
-                                            Name = "GFH_ESP",
-                                            Size = UDim2.new(0, 90, 0, 22),
-                                            AlwaysOnTop = true,
-                                            Adornee = head,
-                                        }, head)
-                                        new("TextLabel", {
-                                            Size = UDim2.new(1, 0, 1, 0),
-                                            BackgroundTransparency = 1,
-                                            Text = obj.Name,
-                                            Font = Enum.Font.GothamBold,
-                                            TextSize = 12,
-                                            TextColor3 = C.cyan,
-                                            TextStrokeTransparency = 0.4,
-                                        }, bg)
-                                        State.espList[obj] = bg
-                                    end
-                                end
-                            end
-                        end
-                    end
-                    for obj, bg in pairs(State.espList) do
-                        if not seen[obj] or not obj.Parent then
-                            if bg and bg.Parent then bg:Destroy() end
-                            State.espList[obj] = nil
-                        end
-                    end
-                end
-            end
-            task.wait(0.4)
-        end
-    end)
-
-    print("[GODFRUIT HUB] Carregado com sucesso! GUI aberta.")
-end)
-
-if not ok then
-    warn("[GODFRUIT HUB] ERRO FATAL:", err)
-    -- Tenta mostrar erro no console do jogo
+-- 4. Aceitar missão
+local function startQuest(quest)
+    if not CommF or not quest then return end
     pcall(function()
-        local StarterGui = game:GetService("StarterGui")
-        StarterGui:SetCore("SendNotification", {
-            Title = "GODFRUIT HUB",
-            Text = "Erro ao carregar: " .. tostring(err),
-            Duration = 8,
-        })
+        CommF:InvokeServer("StartQuest", quest.Name, quest.LevelReq.Value)
     end)
 end
+
+-- 5. Abandonar missão
+local function abandonQuest()
+    if not CommF then return end
+    pcall(function()
+        CommF:InvokeServer("AbandonQuest")
+    end)
+end
+
+-- 6. Obter localização do NPC da missão
+local function getQuestNPC(quest)
+    -- GuideData.Data.NPCList contém coordenadas dos NPCs
+    if GuideData and GuideData:FindFirstChild("Data") then
+        local npcList = GuideData.Data:FindFirstChild("NPCList")
+        if npcList then
+            local npc = npcList:FindFirstChild(quest.Name)
+            if npc and npc:FindFirstChild("CFrame") then
+                return npc.CFrame.Value
+            end
+        end
+    end
+    -- Fallback: buscar em Workspace.NPCs
+    for _, npc in pairs(workspace:GetChildren()) do
+        if npc.Name:find(quest.Name) and npc:FindFirstChild("HumanoidRootPart") then
+            return npc.HumanoidRootPart.CFrame
+        end
+    end
+    return nil
+end
+
+-- 7. Encontrar monstro da missão
+local function findMob(mobName)
+    local enemies = workspace:FindFirstChild("Enemies")
+    if not enemies then return nil end
+    for _, mob in pairs(enemies:GetChildren()) do
+        if mob.Name:find(mobName) and mob:FindFirstChild("Humanoid") and mob.Humanoid.Health > 0 then
+            return mob
+        end
+    end
+    return nil
+end
+
+-- 8. Atacar monstro (usando VirtualUser)
+local function attackMob(mob)
+    local hrp = game.Players.LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+    if not hrp or not mob:FindFirstChild("HumanoidRootPart") then return end
+    -- Teleportar para cima do monstro
+    hrp.CFrame = mob.HumanoidRootPart.CFrame * CFrame.new(0, 25, 0)
+    -- Simular clique
+    local vu = game:GetService("VirtualUser")
+    vu:CaptureController()
+    vu:Button1Down(Vector2.new(1280, 672))
+end
+
+-- 9. Loop principal
+task.spawn(function()
+    while FarmLevel.Enabled do
+        local level = getLevel()
+        local quest = selectQuest(level)
+
+        if quest then
+            -- Verificar se já está na missão correta
+            local questVisible = false
+            pcall(function()
+                questVisible = game.Players.LocalPlayer.PlayerGui.Main.Quest.Visible
+            end)
+
+            if not questVisible then
+                -- Abandonar missão errada, teleportar para NPC, aceitar
+                abandonQuest()
+                local npcCF = getQuestNPC(quest)
+                if npcCF then
+                    tweenTo(npcCF, 200)
+                    task.wait(1)
+                    startQuest(quest)
+                end
+            else
+                -- Já tem missão, encontrar e atacar monstro
+                local mob = findMob(quest.Name)
+                if mob then
+                    attackMob(mob)
+                end
+            end
+        end
+
+        task.wait(0.5)
+    end
+end)

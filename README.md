@@ -20,11 +20,9 @@ local ok, err = pcall(function()
     local PlayerGui = LP:WaitForChild("PlayerGui", 10)
     if not PlayerGui then error("PlayerGui nil") end
 
-    -- Remover GUI antiga
     local old = PlayerGui:FindFirstChild("GodFruitHub")
     if old then old:Destroy() end
 
-    -- Paleta azul neon + preto
     local C = {
         bg      = Color3.fromRGB(3, 5, 16),
         sidebar = Color3.fromRGB(4, 8, 24),
@@ -38,7 +36,6 @@ local ok, err = pcall(function()
         ok      = Color3.fromRGB(60, 220, 140),
     }
 
-    -- Estado global
     local State = {
         walkSpeed = 16,
         jumpPower = 50,
@@ -53,7 +50,6 @@ local ok, err = pcall(function()
         currentSea = 1,
     }
 
-    -- Helpers
     local function new(class, props, parent)
         local o = Instance.new(class)
         for k, v in pairs(props or {}) do o[k] = v end
@@ -83,27 +79,24 @@ local ok, err = pcall(function()
         return ch and ch:FindFirstChild("HumanoidRootPart") or nil
     end
 
-    -- Aguardar personagem
+    -- CORREÇÃO: só espera se o personagem ainda não existe
     if not LP.Character then
         print("[GODFRUIT HUB] Aguardando personagem...")
         LP.CharacterAdded:Wait()
     end
-    print("[GODFRUIT HUB] Personagem:", LP.Character.Name)
+    print("[GODFRUIT HUB] Personagem:", LP.Character and LP.Character.Name or "nil")
 
-    --======================= DETECTAR SEA =======================
+    --======================= SEA =======================
     local function detectSea()
         local map = workspace:FindFirstChild("Map")
         if map then
-            if map:FindFirstChild("MysticIsland") or map:FindFirstChild("Port Town") then
-                return 3
-            elseif map:FindFirstChild("FountainOfStrength") or map:FindFirstChild("Kingdom of Rose") then
-                return 2
-            end
+            if map:FindFirstChild("MysticIsland") or map:FindFirstChild("PortTown") then return 3 end
+            if map:FindFirstChild("FountainOfStrength") or map:FindFirstChild("Kingdom of Rose") then return 2 end
         end
         return 1
     end
     State.currentSea = detectSea()
-    print("[GODFRUIT HUB] Sea detectado:", State.currentSea)
+    print("[GODFRUIT HUB] Sea:", State.currentSea)
 
     --======================= GUI =======================
     local gui = new("ScreenGui", {
@@ -122,12 +115,9 @@ local ok, err = pcall(function()
         BorderSizePixel = 0,
         ClipsDescendants = true,
     }, gui)
-    corner(main, 14)
-    stroke(main, C.accent, 1.5)
+    corner(main, 14); stroke(main, C.accent, 1.5)
 
-    -- Top bar
     local topbar = new("Frame", {
-        Name = "TopBar",
         Size = UDim2.new(1, 0, 0, 44),
         BackgroundColor3 = C.sidebar,
         BorderSizePixel = 0,
@@ -154,60 +144,44 @@ local ok, err = pcall(function()
     local minBtn = new("TextButton", {
         Size = UDim2.new(0, 28, 0, 28),
         Position = UDim2.new(1, -70, 0.5, -14),
-        BackgroundColor3 = C.card,
-        Text = "—",
-        Font = Enum.Font.GothamBold,
-        TextSize = 16,
-        TextColor3 = C.text,
-        BorderSizePixel = 0,
-        AutoButtonColor = false,
+        BackgroundColor3 = C.card, Text = "—",
+        Font = Enum.Font.GothamBold, TextSize = 16,
+        TextColor3 = C.text, BorderSizePixel = 0, AutoButtonColor = false,
     }, topbar)
     corner(minBtn, 6); stroke(minBtn, C.accent, 1)
 
     local closeBtn = new("TextButton", {
         Size = UDim2.new(0, 28, 0, 28),
         Position = UDim2.new(1, -36, 0.5, -14),
-        BackgroundColor3 = C.card,
-        Text = "×",
-        Font = Enum.Font.GothamBold,
-        TextSize = 18,
-        TextColor3 = C.danger,
-        BorderSizePixel = 0,
-        AutoButtonColor = false,
+        BackgroundColor3 = C.card, Text = "×",
+        Font = Enum.Font.GothamBold, TextSize = 18,
+        TextColor3 = C.danger, BorderSizePixel = 0, AutoButtonColor = false,
     }, topbar)
     corner(closeBtn, 6); stroke(closeBtn, C.danger, 1)
 
-    -- Body
     local body = new("Frame", {
         Size = UDim2.new(1, 0, 1, -44),
         Position = UDim2.new(0, 0, 0, 44),
-        BackgroundTransparency = 1,
-        BorderSizePixel = 0,
+        BackgroundTransparency = 1, BorderSizePixel = 0,
     }, main)
 
-    -- Sidebar
     local sidebar = new("Frame", {
         Size = UDim2.new(0, 130, 1, 0),
-        BackgroundColor3 = C.sidebar,
-        BorderSizePixel = 0,
+        BackgroundColor3 = C.sidebar, BorderSizePixel = 0,
     }, body)
     new("UIListLayout", {
-        Padding = UDim.new(0, 6),
-        SortOrder = Enum.SortOrder.LayoutOrder,
+        Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder,
         HorizontalAlignment = Enum.HorizontalAlignment.Center,
     }, sidebar)
     new("UIPadding", {
         PaddingTop = UDim.new(0, 12),
-        PaddingLeft = UDim.new(0, 8),
-        PaddingRight = UDim.new(0, 8),
+        PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8),
     }, sidebar)
 
-    -- Content
     local content = new("Frame", {
         Size = UDim2.new(1, -130, 1, 0),
         Position = UDim2.new(0, 130, 0, 0),
-        BackgroundTransparency = 1,
-        BorderSizePixel = 0,
+        BackgroundTransparency = 1, BorderSizePixel = 0,
     }, body)
 
     local pages = {}
@@ -222,28 +196,22 @@ local ok, err = pcall(function()
         local p = new("ScrollingFrame", {
             Name = name,
             Size = UDim2.new(1, 0, 1, 0),
-            BackgroundTransparency = 1,
-            BorderSizePixel = 0,
-            ScrollBarThickness = 4,
-            ScrollBarImageColor3 = C.accent,
+            BackgroundTransparency = 1, BorderSizePixel = 0,
+            ScrollBarThickness = 4, ScrollBarImageColor3 = C.accent,
             CanvasSize = UDim2.new(0, 0, 0, 0),
             AutomaticCanvasSize = Enum.AutomaticSize.Y,
         }, content)
         new("UIListLayout", {
-            Padding = UDim.new(0, 8),
-            SortOrder = Enum.SortOrder.LayoutOrder,
+            Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder,
         }, p)
         new("UIPadding", {
-            PaddingTop = UDim.new(0, 12),
-            PaddingBottom = UDim.new(0, 12),
-            PaddingLeft = UDim.new(0, 12),
-            PaddingRight = UDim.new(0, 12),
+            PaddingTop = UDim.new(0, 12), PaddingBottom = UDim.new(0, 12),
+            PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12),
         }, p)
         pages[name] = p
         return p
     end
 
-    -- Componentes
     local function makeSection(parent, title)
         local s = new("Frame", {
             Size = UDim2.new(1, 0, 0, 26),
@@ -251,12 +219,9 @@ local ok, err = pcall(function()
         }, parent)
         new("TextLabel", {
             Size = UDim2.new(1, 0, 1, 0),
-            BackgroundTransparency = 1,
-            Text = title,
-            Font = Enum.Font.GothamBlack,
-            TextSize = 12,
-            TextColor3 = C.cyan,
-            TextXAlignment = Enum.TextXAlignment.Left,
+            BackgroundTransparency = 1, Text = title,
+            Font = Enum.Font.GothamBlack, TextSize = 12,
+            TextColor3 = C.cyan, TextXAlignment = Enum.TextXAlignment.Left,
         }, s)
         return s
     end
@@ -264,11 +229,9 @@ local ok, err = pcall(function()
     local function makeRow(parent)
         local r = new("Frame", {
             Size = UDim2.new(1, 0, 0, 38),
-            BackgroundColor3 = C.card,
-            BorderSizePixel = 0,
+            BackgroundColor3 = C.card, BorderSizePixel = 0,
         }, parent)
-        corner(r, 8)
-        stroke(r, Color3.fromRGB(20, 40, 90), 1)
+        corner(r, 8); stroke(r, Color3.fromRGB(20, 40, 90), 1)
         return r
     end
 
@@ -277,12 +240,9 @@ local ok, err = pcall(function()
         new("TextLabel", {
             Size = UDim2.new(1, -80, 1, 0),
             Position = UDim2.new(0, 12, 0, 0),
-            BackgroundTransparency = 1,
-            Text = label,
-            Font = Enum.Font.Gotham,
-            TextSize = 13,
-            TextColor3 = C.text,
-            TextXAlignment = Enum.TextXAlignment.Left,
+            BackgroundTransparency = 1, Text = label,
+            Font = Enum.Font.Gotham, TextSize = 13,
+            TextColor3 = C.text, TextXAlignment = Enum.TextXAlignment.Left,
         }, row)
 
         local sw = new("Frame", {
@@ -296,8 +256,7 @@ local ok, err = pcall(function()
         local knob = new("Frame", {
             Size = UDim2.new(0, 16, 0, 16),
             Position = UDim2.new(0, default and 24 or 3, 0.5, -8),
-            BackgroundColor3 = C.text,
-            BorderSizePixel = 0,
+            BackgroundColor3 = C.text, BorderSizePixel = 0,
         }, sw)
         corner(knob, 8)
 
@@ -318,8 +277,7 @@ local ok, err = pcall(function()
 
         local btn = new("TextButton", {
             Size = UDim2.new(1, 0, 1, 0),
-            BackgroundTransparency = 1,
-            Text = "",
+            BackgroundTransparency = 1, Text = "",
         }, row)
         btn.MouseButton1Click:Connect(function() set(not on) end)
         return row, set
@@ -328,53 +286,43 @@ local ok, err = pcall(function()
     local function makeSlider(parent, label, min, max, default, callback)
         local row = new("Frame", {
             Size = UDim2.new(1, 0, 0, 52),
-            BackgroundColor3 = C.card,
-            BorderSizePixel = 0,
+            BackgroundColor3 = C.card, BorderSizePixel = 0,
         }, parent)
         corner(row, 8); stroke(row, Color3.fromRGB(20, 40, 90), 1)
 
         new("TextLabel", {
             Size = UDim2.new(1, -60, 0, 18),
             Position = UDim2.new(0, 12, 0, 5),
-            BackgroundTransparency = 1,
-            Text = label,
-            Font = Enum.Font.Gotham,
-            TextSize = 13,
-            TextColor3 = C.text,
-            TextXAlignment = Enum.TextXAlignment.Left,
+            BackgroundTransparency = 1, Text = label,
+            Font = Enum.Font.Gotham, TextSize = 13,
+            TextColor3 = C.text, TextXAlignment = Enum.TextXAlignment.Left,
         }, row)
 
         local val = new("TextLabel", {
             Size = UDim2.new(0, 50, 0, 18),
             Position = UDim2.new(1, -60, 0, 5),
-            BackgroundTransparency = 1,
-            Text = tostring(default),
-            Font = Enum.Font.GothamBold,
-            TextSize = 13,
-            TextColor3 = C.cyan,
-            TextXAlignment = Enum.TextXAlignment.Right,
+            BackgroundTransparency = 1, Text = tostring(default),
+            Font = Enum.Font.GothamBold, TextSize = 13,
+            TextColor3 = C.cyan, TextXAlignment = Enum.TextXAlignment.Right,
         }, row)
 
         local track = new("Frame", {
             Size = UDim2.new(1, -24, 0, 6),
             Position = UDim2.new(0, 12, 0, 32),
-            BackgroundColor3 = C.off,
-            BorderSizePixel = 0,
+            BackgroundColor3 = C.off, BorderSizePixel = 0,
         }, row)
         corner(track, 3)
 
         local fill = new("Frame", {
             Size = UDim2.new((default - min) / (max - min), 0, 1, 0),
-            BackgroundColor3 = C.accent,
-            BorderSizePixel = 0,
+            BackgroundColor3 = C.accent, BorderSizePixel = 0,
         }, track)
         corner(fill, 3)
 
         local knob = new("Frame", {
             Size = UDim2.new(0, 12, 0, 12),
             Position = UDim2.new((default - min) / (max - min), -6, 0.5, -6),
-            BackgroundColor3 = C.cyan,
-            BorderSizePixel = 0,
+            BackgroundColor3 = C.cyan, BorderSizePixel = 0,
         }, track)
         corner(knob, 6)
 
@@ -414,13 +362,9 @@ local ok, err = pcall(function()
     local function makeButton(parent, label, callback, color)
         local b = new("TextButton", {
             Size = UDim2.new(1, 0, 0, 36),
-            BackgroundColor3 = C.card,
-            Text = label,
-            Font = Enum.Font.GothamBold,
-            TextSize = 13,
-            TextColor3 = C.text,
-            BorderSizePixel = 0,
-            AutoButtonColor = false,
+            BackgroundColor3 = C.card, Text = label,
+            Font = Enum.Font.GothamBold, TextSize = 13,
+            TextColor3 = C.text, BorderSizePixel = 0, AutoButtonColor = false,
         }, parent)
         corner(b, 8); stroke(b, color or C.accent, 1)
 
@@ -441,17 +385,12 @@ local ok, err = pcall(function()
         return b
     end
 
-    -- Sidebar
     local function sidebarBtn(name)
         local b = new("TextButton", {
             Size = UDim2.new(1, 0, 0, 34),
-            BackgroundColor3 = C.card,
-            Text = name,
-            Font = Enum.Font.GothamBold,
-            TextSize = 12,
-            TextColor3 = C.text,
-            BorderSizePixel = 0,
-            AutoButtonColor = false,
+            BackgroundColor3 = C.card, Text = name,
+            Font = Enum.Font.GothamBold, TextSize = 12,
+            TextColor3 = C.text, BorderSizePixel = 0, AutoButtonColor = false,
         }, sidebar)
         corner(b, 8); stroke(b, Color3.fromRGB(20, 40, 90), 1)
 
@@ -480,7 +419,6 @@ local ok, err = pcall(function()
     for _, n in ipairs(pageNames) do sidebarBtn(n) end
     for _, n in ipairs(pageNames) do makePage(n) end
 
-    -- Drag
     local dragging, dragStart, startPos = false, nil, nil
     topbar.InputBegan:Connect(function(i)
         if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
@@ -499,7 +437,6 @@ local ok, err = pcall(function()
         end
     end)
 
-    -- Minimize / close
     local minimized = false
     minBtn.MouseButton1Click:Connect(function()
         minimized = not minimized
@@ -525,10 +462,7 @@ local ok, err = pcall(function()
     makeSlider(pPlayer, "JumpPower", 50, 500, 50, function(v)
         State.jumpPower = v
         local h = getHum()
-        if h then
-            h.UseJumpPower = true
-            h.JumpPower = v
-        end
+        if h then h.UseJumpPower = true; h.JumpPower = v end
     end)
 
     makeToggle(pPlayer, "Infinite Jump", false, function(on)
@@ -544,14 +478,11 @@ local ok, err = pcall(function()
 
         if on then
             local bv = new("BodyVelocity", {
-                Name = "GFH_Fly",
-                Velocity = Vector3.zero,
-                MaxForce = Vector3.new(1e5, 1e5, 1e5),
-                P = 1e4,
+                Name = "GFH_Fly", Velocity = Vector3.zero,
+                MaxForce = Vector3.new(1e5, 1e5, 1e5), P = 1e4,
             }, hrp)
             new("BodyGyro", {
-                Name = "GFH_Gyro",
-                D = 100, P = 10000,
+                Name = "GFH_Gyro", D = 100, P = 10000,
                 MaxTorque = Vector3.new(1e5, 1e5, 1e5),
                 CFrame = hrp.CFrame,
             }, hrp)
@@ -595,12 +526,12 @@ local ok, err = pcall(function()
 
     makeButton(pPlayer, "Aplicar WalkSpeed", function()
         local h = getHum()
-        if h then h.WalkSpeed = State.walkSpeed; print("[GFH] WalkSpeed:", State.walkSpeed) end
+        if h then h.WalkSpeed = State.walkSpeed; print("[GFH] WS:", State.walkSpeed) end
     end, C.ok)
 
     makeButton(pPlayer, "Aplicar JumpPower", function()
         local h = getHum()
-        if h then h.UseJumpPower = true; h.JumpPower = State.jumpPower; print("[GFH] JumpPower:", State.jumpPower) end
+        if h then h.UseJumpPower = true; h.JumpPower = State.jumpPower; print("[GFH] JP:", State.jumpPower) end
     end, C.ok)
 
     --======================= FARM =======================
@@ -622,7 +553,6 @@ local ok, err = pcall(function()
     --======================= TELEPORT =======================
     local pTp = pages["TELEPORT"]
 
-    -- Dados de teleporte (coordenadas de scripts de código aberto)
     local TP_DATA = {
         [1] = {
             {"Starter Island", CFrame.new(1098, 16, 1433)},
@@ -637,7 +567,7 @@ local ok, err = pcall(function()
             {"Magma Village", CFrame.new(-5248, 13, 8505)},
             {"Underwater City", CFrame.new(-2850, 7, 5355)},
             {"Upper Skylands", CFrame.new(-7895, 5547, -380)},
-            {"Fountain City", CFrame.new(0, 0, 0)}, -- coordenada não disponível
+            {"Fountain City", CFrame.new(0, 0, 0)},
         },
         [2] = {
             {"Kingdom of Rose", CFrame.new(-390, 358, 1400)},
@@ -661,11 +591,10 @@ local ok, err = pcall(function()
             {"Castle on the Sea", CFrame.new(-5500, 300, -2900)},
             {"Haunted Castle", CFrame.new(-9513, 154, -7455)},
             {"Sea of Treats", CFrame.new(-1906, 50, -11017)},
-            {"Tiki Outpost", CFrame.new(0, 0, 0)}, -- coordenada não disponível
+            {"Tiki Outpost", CFrame.new(0, 0, 0)},
         },
     }
 
-    -- Sub-páginas de teleporte por Sea
     local tpPages = {}
     local tpCurrentSea = State.currentSea
 
@@ -674,7 +603,6 @@ local ok, err = pcall(function()
         for s, p in pairs(tpPages) do p.Visible = (s == sea) end
     end
 
-    -- Botões de seleção de Sea
     local seaBar = new("Frame", {
         Size = UDim2.new(1, 0, 0, 32),
         BackgroundTransparency = 1,
@@ -690,11 +618,8 @@ local ok, err = pcall(function()
             Size = UDim2.new(0, 70, 1, 0),
             BackgroundColor3 = (sea == tpCurrentSea) and C.accent or C.card,
             Text = "SEA " .. sea,
-            Font = Enum.Font.GothamBold,
-            TextSize = 12,
-            TextColor3 = C.text,
-            BorderSizePixel = 0,
-            AutoButtonColor = false,
+            Font = Enum.Font.GothamBold, TextSize = 12,
+            TextColor3 = C.text, BorderSizePixel = 0, AutoButtonColor = false,
         }, seaBar)
         corner(b, 6); stroke(b, C.accent, 1)
         b.MouseButton1Click:Connect(function()
@@ -709,34 +634,29 @@ local ok, err = pcall(function()
         end)
     end
 
-    -- Criar sub-páginas
     for sea = 1, 3 do
         local sp = new("ScrollingFrame", {
             Name = "Sea" .. sea,
             Size = UDim2.new(1, 0, 1, -36),
             Position = UDim2.new(0, 0, 0, 36),
-            BackgroundTransparency = 1,
-            BorderSizePixel = 0,
-            ScrollBarThickness = 4,
-            ScrollBarImageColor3 = C.accent,
+            BackgroundTransparency = 1, BorderSizePixel = 0,
+            ScrollBarThickness = 4, ScrollBarImageColor3 = C.accent,
             CanvasSize = UDim2.new(0, 0, 0, 0),
             AutomaticCanvasSize = Enum.AutomaticSize.Y,
             Visible = (sea == tpCurrentSea),
         }, pTp)
         new("UIListLayout", {
-            Padding = UDim.new(0, 6),
-            SortOrder = Enum.SortOrder.LayoutOrder,
+            Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder,
         }, sp)
         tpPages[sea] = sp
 
-        local islands = TP_DATA[sea] or {}
-        for _, isl in ipairs(islands) do
+        for _, isl in ipairs(TP_DATA[sea] or {}) do
             local name, cf = isl[1], isl[2]
             makeButton(sp, name, function()
                 local hrp = getHRP()
                 if hrp then
                     hrp.CFrame = cf
-                    print("[GFH] Teleportado:", name, "(Sea " .. sea .. ")")
+                    print("[GFH] TP:", name, "(Sea " .. sea .. ")")
                 end
             end)
         end
@@ -789,18 +709,14 @@ local ok, err = pcall(function()
         Size = UDim2.new(1, 0, 0, 70),
         BackgroundColor3 = C.card,
         Text = "GODFRUIT HUB v1.1\nCliente apenas • Sem CommF_\nSea atual: " .. State.currentSea,
-        Font = Enum.Font.Gotham,
-        TextSize = 12,
-        TextColor3 = C.sub,
-        TextWrapped = true,
-        BorderSizePixel = 0,
+        Font = Enum.Font.Gotham, TextSize = 12,
+        TextColor3 = C.sub, TextWrapped = true, BorderSizePixel = 0,
     }, pSet)
     corner(info, 8); stroke(info, C.accent, 1)
 
     showPage("PLAYER")
 
     --======================= LOOPS =======================
-    -- WalkSpeed/JumpPower contínuo
     task.spawn(function()
         while gui.Parent do
             local h = getHum()
@@ -808,4 +724,22 @@ local ok, err = pcall(function()
                 if State.walkSpeed and h.WalkSpeed ~= State.walkSpeed then
                     h.WalkSpeed = State.walkSpeed
                 end
-               
+                if State.jumpPower then
+                    h.UseJumpPower = true
+                    if h.JumpPower ~= State.jumpPower then
+                        h.JumpPower = State.jumpPower
+                    end
+                end
+            end
+            task.wait(0.25)
+        end
+    end)
+
+    UserInputService.JumpRequest:Connect(function()
+        if State.infiniteJump then
+            local h = getHum()
+            if h then h:ChangeState(Enum.HumanoidStateType.Jumping) end
+        end
+    end)
+    RunService.Stepped:Connect(function()
+        if State.nocl

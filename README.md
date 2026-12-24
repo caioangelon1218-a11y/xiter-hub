@@ -1,23 +1,29 @@
 --==============================================================
--- GODFRUIT HUB | Blox Fruits | Client-Side Only
--- Funções 100% reais no cliente. Sem CommF_, sem botões falsos.
+-- GODFRUIT HUB v1.1 | Blox Fruits | Client-Side
+-- Funções 100% reais no cliente. Sem CommF_. Sem botões falsos.
 --==============================================================
 
-if game.Players.LocalPlayer then
+print("[GODFRUIT HUB] Script iniciou")
+
+local ok, err = pcall(function()
+
     local Players = game:GetService("Players")
     local UserInputService = game:GetService("UserInputService")
     local TweenService = game:GetService("TweenService")
     local RunService = game:GetService("RunService")
-    local Lighting = game:GetService("Lighting")
+    local VirtualInputManager = game:GetService("VirtualInputManager")
+    local VirtualUser = game:GetService("VirtualUser")
 
     local LP = Players.LocalPlayer
-    local PlayerGui = LP:WaitForChild("PlayerGui")
+    if not LP then error("LocalPlayer nil - execute como LocalScript no cliente") end
+    local PlayerGui = LP:WaitForChild("PlayerGui", 10)
+    if not PlayerGui then error("PlayerGui não encontrado") end
 
-    --========== REMOVER GUI ANTIGA ==========
+    -- Remover GUI antiga
     local old = PlayerGui:FindFirstChild("GodFruitHub")
     if old then old:Destroy() end
 
-    --========== PALETA ==========
+    -- Paleta
     local C = {
         bg      = Color3.fromRGB(3, 5, 16),
         sidebar = Color3.fromRGB(4, 8, 24),
@@ -32,7 +38,7 @@ if game.Players.LocalPlayer then
         ok      = Color3.fromRGB(60, 220, 140),
     }
 
-    --========== ESTADO GLOBAL ==========
+    -- Estado
     local State = {
         walkSpeed = 16,
         jumpPower = 50,
@@ -41,10 +47,13 @@ if game.Players.LocalPlayer then
         flySpeed = 60,
         noclip = false,
         esp = false,
+        espDist = 800,
         espList = {},
+        autoClick = false,
+        antiAfk = false,
     }
 
-    --========== HELPERS ==========
+    -- Helpers
     local function new(class, props, parent)
         local o = Instance.new(class)
         for k, v in pairs(props or {}) do o[k] = v end
@@ -64,8 +73,10 @@ if game.Players.LocalPlayer then
         }, p)
     end
 
-    local function getChar()
-        return LP.Character or LP.CharacterAdded:Wait()
+    local function getHum()
+        local ch = LP.Character
+        if not ch then return nil end
+        return ch:FindFirstChildOfClass("Humanoid")
     end
 
     local function getHRP()
@@ -74,13 +85,14 @@ if game.Players.LocalPlayer then
         return ch:FindFirstChild("HumanoidRootPart")
     end
 
-    local function getHum()
-        local ch = LP.Character
-        if not ch then return nil end
-        return ch:FindFirstChildOfClass("Humanoid")
+    -- Aguardar personagem
+    if not LP.Character then
+        print("[GODFRUIT HUB] Aguardando personagem...")
+        LP.CharacterAdded:Wait()
     end
+    print("[GODFRUIT HUB] Personagem carregado:", LP.Character.Name)
 
-    --========== SCREENGUI ==========
+    --======================= GUI =======================
     local gui = new("ScreenGui", {
         Name = "GodFruitHub",
         ResetOnSpawn = false,
@@ -88,7 +100,6 @@ if game.Players.LocalPlayer then
         IgnoreGuiInset = true,
     }, PlayerGui)
 
-    --========== JANELA PRINCIPAL ==========
     local W, H = 640, 420
     local main = new("Frame", {
         Name = "Main",
@@ -101,16 +112,7 @@ if game.Players.LocalPlayer then
     corner(main, 14)
     stroke(main, C.accent, 1.5)
 
-    -- brilho externo (simulado com gradiente)
-    local mainGrad = new("UIGradient", {
-        Color = ColorSequence.new({
-            ColorSequenceKeypoint.new(0, C.bg),
-            ColorSequenceKeypoint.new(0.5, Color3.fromRGB(6, 12, 30)),
-            ColorSequenceKeypoint.new(1, C.bg),
-        }),
-    }, main)
-
-    --========== TOP BAR (drag + minimize) ==========
+    -- Top bar
     local topbar = new("Frame", {
         Name = "TopBar",
         Size = UDim2.new(1, 0, 0, 44),
@@ -118,7 +120,6 @@ if game.Players.LocalPlayer then
         BorderSizePixel = 0,
     }, main)
     corner(topbar, 14)
-    -- cobrir cantos inferiores
     new("Frame", {
         Size = UDim2.new(1, 0, 0, 20),
         Position = UDim2.new(0, 0, 1, -20),
@@ -126,9 +127,9 @@ if game.Players.LocalPlayer then
         BorderSizePixel = 0,
     }, topbar)
 
-    -- LOGO
+    -- Logo
     local logo = new("TextLabel", {
-        Size = UDim2.new(0, 220, 1, 0),
+        Size = UDim2.new(0, 240, 1, 0),
         Position = UDim2.new(0, 14, 0, 0),
         BackgroundTransparency = 1,
         Text = "GODFRUIT HUB",
@@ -137,13 +138,13 @@ if game.Players.LocalPlayer then
         TextColor3 = C.cyan,
         TextXAlignment = Enum.TextXAlignment.Left,
     }, topbar)
-    local logoStroke = new("UIStroke", {
+    new("UIStroke", {
         Color = C.accent,
         Thickness = 1,
-        Transarency = 0.3,
+        Transparency = 0.3,
     }, logo)
 
-    -- BOTÃO MINIMIZAR
+    -- Botão minimizar
     local minBtn = new("TextButton", {
         Size = UDim2.new(0, 28, 0, 28),
         Position = UDim2.new(1, -70, 0.5, -14),
@@ -158,7 +159,7 @@ if game.Players.LocalPlayer then
     corner(minBtn, 6)
     stroke(minBtn, C.accent, 1)
 
-    -- BOTÃO FECHAR
+    -- Botão fechar
     local closeBtn = new("TextButton", {
         Size = UDim2.new(0, 28, 0, 28),
         Position = UDim2.new(1, -36, 0.5, -14),
@@ -173,7 +174,7 @@ if game.Players.LocalPlayer then
     corner(closeBtn, 6)
     stroke(closeBtn, C.danger, 1)
 
-    --========== CORPO ==========
+    -- Body
     local body = new("Frame", {
         Name = "Body",
         Size = UDim2.new(1, 0, 1, -44),
@@ -182,7 +183,7 @@ if game.Players.LocalPlayer then
         BorderSizePixel = 0,
     }, main)
 
-    --========== SIDEBAR ==========
+    -- Sidebar
     local sidebar = new("Frame", {
         Name = "Sidebar",
         Size = UDim2.new(0, 130, 1, 0),
@@ -190,7 +191,7 @@ if game.Players.LocalPlayer then
         BorderSizePixel = 0,
     }, body)
 
-    local sidebarLayout = new("UIListLayout", {
+    new("UIListLayout", {
         Padding = UDim.new(0, 6),
         SortOrder = Enum.SortOrder.LayoutOrder,
         HorizontalAlignment = Enum.HorizontalAlignment.Center,
@@ -201,7 +202,7 @@ if game.Players.LocalPlayer then
         PaddingRight = UDim.new(0, 8),
     }, sidebar)
 
-    --========== CONTENT AREA ==========
+    -- Content
     local content = new("Frame", {
         Name = "Content",
         Size = UDim2.new(1, -130, 1, 0),
@@ -214,9 +215,7 @@ if game.Players.LocalPlayer then
     local currentPage = nil
 
     local function showPage(name)
-        for n, p in pairs(pages) do
-            p.Visible = (n == name)
-        end
+        for n, p in pairs(pages) do p.Visible = (n == name) end
         currentPage = name
     end
 
@@ -245,12 +244,11 @@ if game.Players.LocalPlayer then
         return p
     end
 
-    --========== COMPONENTES ==========
+    -- Componentes
     local function makeSection(parent, title)
         local s = new("Frame", {
             Size = UDim2.new(1, 0, 0, 30),
             BackgroundTransparency = 1,
-            LayoutOrder = 0,
         }, parent)
         new("TextLabel", {
             Size = UDim2.new(1, 0, 1, 0),
@@ -277,7 +275,7 @@ if game.Players.LocalPlayer then
 
     local function makeToggle(parent, label, default, callback)
         local row = makeRow(parent)
-        local lbl = new("TextLabel", {
+        new("TextLabel", {
             Size = UDim2.new(1, -80, 1, 0),
             Position = UDim2.new(0, 12, 0, 0),
             BackgroundTransparency = 1,
@@ -314,7 +312,10 @@ if game.Players.LocalPlayer then
             TweenService:Create(knob, TweenInfo.new(0.15), {
                 Position = UDim2.new(0, on and 25 or 3, 0.5, -9),
             }):Play()
-            if callback then callback(on) end
+            if callback then
+                local ok2, e2 = pcall(callback, on)
+                if not ok2 then warn("[GFH] toggle erro:", e2) end
+            end
         end
 
         local btn = new("TextButton", {
@@ -323,7 +324,6 @@ if game.Players.LocalPlayer then
             Text = "",
         }, row)
         btn.MouseButton1Click:Connect(function() set(not on) end)
-
         return row, set
     end
 
@@ -336,7 +336,7 @@ if game.Players.LocalPlayer then
         corner(row, 8)
         stroke(row, Color3.fromRGB(20, 40, 90), 1)
 
-        local lbl = new("TextLabel", {
+        new("TextLabel", {
             Size = UDim2.new(1, -60, 0, 20),
             Position = UDim2.new(0, 12, 0, 6),
             BackgroundTransparency = 1,
@@ -381,17 +381,18 @@ if game.Players.LocalPlayer then
         }, track)
         corner(knob, 7)
 
-        local current = default
         local dragging = false
 
         local function set(v)
             v = math.clamp(v, min, max)
-            current = v
             local a = (v - min) / (max - min)
             fill.Size = UDim2.new(a, 0, 1, 0)
             knob.Position = UDim2.new(a, -7, 0.5, -7)
             val.Text = tostring(math.floor(v))
-            if callback then callback(v) end
+            if callback then
+                local ok2, e2 = pcall(callback, v)
+                if not ok2 then warn("[GFH] slider erro:", e2) end
+            end
         end
 
         track.InputBegan:Connect(function(i)
@@ -426,24 +427,27 @@ if game.Players.LocalPlayer then
             AutoButtonColor = false,
         }, parent)
         corner(b, 8)
-        local s = stroke(b, color or C.accent, 1)
+        stroke(b, color or C.accent, 1)
 
-        local function tweenColor(target, dur)
+        local function tc(target, dur)
             TweenService:Create(b, TweenInfo.new(dur or 0.15), {BackgroundColor3 = target}):Play()
         end
 
-        b.MouseEnter:Connect(function() tweenColor(Color3.fromRGB(20, 40, 100)) end)
-        b.MouseLeave:Connect(function() tweenColor(C.card) end)
+        b.MouseEnter:Connect(function() tc(Color3.fromRGB(20, 40, 100)) end)
+        b.MouseLeave:Connect(function() tc(C.card) end)
         b.MouseButton1Click:Connect(function()
-            tweenColor(C.accent, 0.08)
-            task.delay(0.1, function() tweenColor(C.card, 0.2) end)
-            if callback then callback() end
+            tc(C.accent, 0.08)
+            task.delay(0.1, function() tc(C.card, 0.2) end)
+            if callback then
+                local ok2, e2 = pcall(callback)
+                if not ok2 then warn("[GFH] button erro:", e2) end
+            end
         end)
 
         return b
     end
 
-    --========== SIDEBAR BUTTONS ==========
+    -- Sidebar buttons
     local function sidebarBtn(name)
         local b = new("TextButton", {
             Size = UDim2.new(1, 0, 0, 36),
@@ -454,10 +458,9 @@ if game.Players.LocalPlayer then
             TextColor3 = C.text,
             BorderSizePixel = 0,
             AutoButtonColor = false,
-            LayoutOrder = 0,
         }, sidebar)
         corner(b, 8)
-        local s = stroke(b, Color3.fromRGB(20, 40, 90), 1)
+        stroke(b, Color3.fromRGB(20, 40, 90), 1)
 
         b.MouseEnter:Connect(function()
             TweenService:Create(b, TweenInfo.new(0.15), {BackgroundColor3 = Color3.fromRGB(20, 40, 100)}):Play()
@@ -484,7 +487,7 @@ if game.Players.LocalPlayer then
     for _, n in ipairs(pageNames) do sidebarBtn(n) end
     for _, n in ipairs(pageNames) do makePage(n) end
 
-    --========== DRAG ==========
+    -- Drag
     local dragging, dragStart, startPos = false, nil, nil
     topbar.InputBegan:Connect(function(i)
         if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
@@ -503,7 +506,7 @@ if game.Players.LocalPlayer then
         end
     end)
 
-    --========== MINIMIZE / CLOSE ==========
+    -- Minimize / close
     local minimized = false
     minBtn.MouseButton1Click:Connect(function()
         minimized = not minimized
@@ -511,13 +514,13 @@ if game.Players.LocalPlayer then
         main.Size = minimized and UDim2.new(0, W, 0, 44) or UDim2.new(0, W, 0, H)
         minBtn.Text = minimized and "+" or "—"
     end)
-    closeBtn.MouseButton1Click:Connect(function() gui:Destroy() end)
+    closeBtn.MouseButton1Click:Connect(function()
+        gui:Destroy()
+        print("[GODFRUIT HUB] Fechado")
+    end)
 
-    --========== ==================== ==========
-    --========== PÁGINA: PLAYER ==========
-    --========== ==================== ==========
+    --======================= PLAYER =======================
     local pPlayer = pages["PLAYER"]
-
     makeSection(pPlayer, "MOVIMENTO")
 
     makeSlider(pPlayer, "WalkSpeed", 16, 250, 16, function(v)
@@ -553,7 +556,7 @@ if game.Players.LocalPlayer then
                 MaxForce = Vector3.new(1e5, 1e5, 1e5),
                 P = 1e4,
             }, hrp)
-            local bg = new("BodyGyro", {
+            new("BodyGyro", {
                 Name = "GFH_Gyro",
                 D = 100,
                 P = 10000,
@@ -564,17 +567,22 @@ if game.Players.LocalPlayer then
             task.spawn(function()
                 while State.fly and bv.Parent do
                     local cam = workspace.CurrentCamera
-                    local move = Vector3.zero
-                    local fwd = cam.CFrame.LookVector
-                    local right = cam.CFrame.RightVector
-                    if UserInputService:IsKeyDown(Enum.KeyCode.W) then move = move + fwd end
-                    if UserInputService:IsKeyDown(Enum.KeyCode.S) then move = move - fwd end
-                    if UserInputService:IsKeyDown(Enum.KeyCode.D) then move = move + right end
-                    if UserInputService:IsKeyDown(Enum.KeyCode.A) then move = move - right end
-                    if UserInputService:IsKeyDown(Enum.KeyCode.Space) then move = move + Vector3.new(0, 1, 0) end
-                    if UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then move = move - Vector3.new(0, 1, 0) end
-                    bv.Velocity = move.Magnitude > 0 and move.Unit * State.flySpeed or Vector3.zero
-                    bg.CFrame = CFrame.new(hrp.Position, hrp.Position + Vector3.new(cam.CFrame.LookVector.X, 0, cam.CFrame.LookVector.Z))
+                    if cam then
+                        local fwd = cam.CFrame.LookVector
+                        local right = cam.CFrame.RightVector
+                        local move = Vector3.zero
+                        if UserInputService:IsKeyDown(Enum.KeyCode.W) then move = move + fwd end
+                        if UserInputService:IsKeyDown(Enum.KeyCode.S) then move = move - fwd end
+                        if UserInputService:IsKeyDown(Enum.KeyCode.D) then move = move + right end
+                        if UserInputService:IsKeyDown(Enum.KeyCode.A) then move = move - right end
+                        if UserInputService:IsKeyDown(Enum.KeyCode.Space) then move = move + Vector3.new(0, 1, 0) end
+                        if UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then move = move - Vector3.new(0, 1, 0) end
+                        bv.Velocity = move.Magnitude > 0 and move.Unit * State.flySpeed or Vector3.zero
+                        local bg = hrp:FindFirstChild("GFH_Gyro")
+                        if bg then
+                            bg.CFrame = CFrame.new(hrp.Position, hrp.Position + Vector3.new(fwd.X, 0, fwd.Z))
+                        end
+                    end
                     RunService.RenderStepped:Wait()
                 end
             end)
@@ -593,17 +601,22 @@ if game.Players.LocalPlayer then
         State.noclip = on
     end)
 
-    --========== ==================== ==========
-    --========== PÁGINA: FARM ==========
-    --========== ==================== ==========
-    -- Aviso honesto: farm real exige CommF_ do servidor (não incluído).
-    -- Aqui ficam ferramentas REAIS de utilidade de farm do lado cliente.
-    local pFarm = pages["FARM"]
+    makeButton(pPlayer, "Aplicar Agora (WalkSpeed + JumpPower)", function()
+        local h = getHum()
+        if h then
+            h.WalkSpeed = State.walkSpeed
+            h.UseJumpPower = true
+            h.JumpPower = State.jumpPower
+            print("[GODFRUIT HUB] Aplicado:", State.walkSpeed, State.jumpPower)
+        end
+    end, C.ok)
 
+    --======================= FARM =======================
+    local pFarm = pages["FARM"]
     local warn = new("TextLabel", {
         Size = UDim2.new(1, 0, 0, 60),
         BackgroundColor3 = C.card,
-        Text = "⚠ Auto Farm / Auto Quest exigem CommF_ do servidor.\nNão incluídos. Abaixo: ferramentas reais de utilidade.",
+        Text = "⚠ Auto Farm/Auto Quest exigem CommF_ do servidor.\nNão incluídos. Abaixo: ferramentas reais do cliente.",
         Font = Enum.Font.Gotham,
         TextSize = 12,
         TextColor3 = C.sub,
@@ -615,7 +628,7 @@ if game.Players.LocalPlayer then
 
     makeSection(pFarm, "UTILIDADES REAIS")
 
-    makeToggle(pFarm, "ESP Inimigos (ver inimigos)", false, function(on)
+    makeToggle(pFarm, "ESP Inimigos", false, function(on)
         State.esp = on
         if not on then
             for _, g in pairs(State.espList) do
@@ -625,89 +638,64 @@ if game.Players.LocalPlayer then
         end
     end)
 
-    makeSlider(pFarm, "ESP Distância", 100, 2000, 800, function(v)
-        State.espDist = v
-    end)
+    makeSlider(pFarm, "ESP Distância", 100, 2000, 800, function(v) State.espDist = v end)
 
-    makeButton(pFarm, "Coletar Frutas Próximas (auto-pickup visual)", function()
-        -- apenas destaca frutas próximas no console (não coleta de verdade)
-        local count = 0
-        for _, obj in pairs(workspace:GetDescendants()) do
-            if obj:IsA("Tool") and obj.Name:lower():find("fruit") then
-                count = count + 1
-                local hrp = getHRP()
-                if hrp then
-                    print("[GFH] Fruta próxima:", obj:GetFullName(), "dist:", (obj.Position - hrp.Position).Magnitude)
-                end
-            end
-        end
-        print("[GFH] Frutas detectadas:", count)
-    end)
-
-    --========== ==================== ==========
-    --========== PÁGINA: TELEPORT ==========
-    --========== ==================== ==========
+    --======================= TELEPORT =======================
     local pTp = pages["TELEPORT"]
     makeSection(pTp, "ILHAS (Sea 3)")
 
     local islands = {
-        {"Great Tree",     Vector3.new(2681, 1682, -7190)},
-        {"Port Town",      Vector3.new(-290, 6, 5343)},
-        {"Hydra Island",   Vector3.new(5228, 604, 345)},
-        {"Floating Turtle",Vector3.new(-13274, 531, -7579)},
-        {"Castle on the Sea", Vector3.new(-5082, 315, -3124)},
-        {"Haunted Castle", Vector3.new(-9513, 154, -7455)},
-        {"Sea of Treats",  Vector3.new(-1906, 50, -11017)},
+        {"Great Tree",          Vector3.new(2681, 1682, -7190)},
+        {"Port Town",           Vector3.new(-290, 6, 5343)},
+        {"Hydra Island",        Vector3.new(5228, 604, 345)},
+        {"Floating Turtle",     Vector3.new(-13274, 531, -7579)},
+        {"Castle on the Sea",   Vector3.new(-5082, 315, -3124)},
+        {"Haunted Castle",      Vector3.new(-9513, 154, -7455)},
+        {"Sea of Treats",       Vector3.new(-1906, 50, -11017)},
     }
-
     for _, isl in ipairs(islands) do
         makeButton(pTp, isl[1], function()
             local hrp = getHRP()
             if hrp then
                 hrp.CFrame = CFrame.new(isl[2])
+                print("[GODFRUIT HUB] Teleportado para", isl[1])
             end
         end)
     end
 
-    --========== ==================== ==========
-    --========== PÁGINA: COMBAT ==========
-    --========== ==================== ==========
+    --======================= COMBAT =======================
     local pCombat = pages["COMBAT"]
     makeSection(pCombat, "COMBATE (cliente)")
 
-    makeToggle(pCombat, "Auto Clicker (clique do mouse)", false, function(on)
+    makeToggle(pCombat, "Auto Clicker", false, function(on)
+        State.autoClick = on
         if on then
-            State.autoClick = true
             task.spawn(function()
-                while State.autoClick do
-                    local vim = game:GetService("VirtualInputManager")
-                    vim:SendMouseButtonEvent(0, 0, 0, true, game, 1)
+                while State.autoClick and gui.Parent do
+                    pcall(function()
+                        VirtualInputManager:SendMouseButtonEvent(0, 0, 0, true, game, 1)
+                    end)
                     task.wait(0.05)
                 end
             end)
-        else
-            State.autoClick = false
         end
     end)
 
     makeToggle(pCombat, "Anti AFK", false, function(on)
+        State.antiAfk = on
         if on then
-            State.antiAfk = true
             task.spawn(function()
-                while State.antiAfk do
-                    local vu = game:GetService("VirtualUser")
-                    if vu then vu:CaptureController() end
+                while State.antiAfk and gui.Parent do
+                    pcall(function()
+                        if VirtualUser then VirtualUser:CaptureController() end
+                    end)
                     task.wait(30)
                 end
             end)
-        else
-            State.antiAfk = false
         end
     end)
 
-    --========== ==================== ==========
-    --========== PÁGINA: SETTINGS ==========
-    --========== ==================== ==========
+    --======================= SETTINGS =======================
     local pSet = pages["SETTINGS"]
     makeSection(pSet, "INTERFACE")
 
@@ -721,7 +709,7 @@ if game.Players.LocalPlayer then
     local info = new("TextLabel", {
         Size = UDim2.new(1, 0, 0, 80),
         BackgroundColor3 = C.card,
-        Text = "GODFRUIT HUB v1.0\nCliente apenas • Sem CommF_\nTecla: sem atalho (use a GUI)",
+        Text = "GODFRUIT HUB v1.1\nCliente apenas • Sem CommF_\nArraste pela barra superior",
         Font = Enum.Font.Gotham,
         TextSize = 12,
         TextColor3 = C.sub,
@@ -731,19 +719,22 @@ if game.Players.LocalPlayer then
     corner(info, 8)
     stroke(info, C.accent, 1)
 
-    --========== MOSTRAR PÁGINA INICIAL ==========
     showPage("PLAYER")
 
-    --========== LOOPS ==========
-    -- Aplicar WalkSpeed/JumpPower continuamente (respeitando mudanças do jogo)
+    --======================= LOOPS =======================
+    -- WalkSpeed/JumpPower contínuo
     task.spawn(function()
         while gui.Parent do
             local h = getHum()
             if h then
-                if State.walkSpeed then h.WalkSpeed = State.walkSpeed end
+                if State.walkSpeed and h.WalkSpeed ~= State.walkSpeed then
+                    h.WalkSpeed = State.walkSpeed
+                end
                 if State.jumpPower then
                     h.UseJumpPower = true
-                    h.JumpPower = State.jumpPower
+                    if h.JumpPower ~= State.jumpPower then
+                        h.JumpPower = State.jumpPower
+                    end
                 end
             end
             task.wait(0.25)
@@ -776,14 +767,13 @@ if game.Players.LocalPlayer then
             if State.esp then
                 local hrp = getHRP()
                 if hrp then
-                    local dist = State.espDist or 800
                     local seen = {}
                     for _, obj in pairs(workspace:GetDescendants()) do
                         if obj:IsA("Model") then
                             local hum = obj:FindFirstChildOfClass("Humanoid")
                             local head = obj:FindFirstChild("Head") or obj:FindFirstChild("HumanoidRootPart")
                             if hum and head and obj ~= LP.Character and hum.Health > 0 then
-                                if (head.Position - hrp.Position).Magnitude <= dist then
+                                if (head.Position - hrp.Position).Magnitude <= State.espDist then
                                     seen[obj] = true
                                     if not State.espList[obj] then
                                         local bg = new("BillboardGui", {
@@ -792,7 +782,7 @@ if game.Players.LocalPlayer then
                                             AlwaysOnTop = true,
                                             Adornee = head,
                                         }, head)
-                                        local t = new("TextLabel", {
+                                        new("TextLabel", {
                                             Size = UDim2.new(1, 0, 1, 0),
                                             BackgroundTransparency = 1,
                                             Text = obj.Name,
@@ -819,5 +809,18 @@ if game.Players.LocalPlayer then
         end
     end)
 
-    print("[GODFRUIT HUB] Carregado. Funções client-side reais ativas.")
+    print("[GODFRUIT HUB] Carregado com sucesso! GUI aberta.")
+end)
+
+if not ok then
+    warn("[GODFRUIT HUB] ERRO FATAL:", err)
+    -- Tenta mostrar erro no console do jogo
+    pcall(function()
+        local StarterGui = game:GetService("StarterGui")
+        StarterGui:SetCore("SendNotification", {
+            Title = "GODFRUIT HUB",
+            Text = "Erro ao carregar: " .. tostring(err),
+            Duration = 8,
+        })
+    end)
 end
